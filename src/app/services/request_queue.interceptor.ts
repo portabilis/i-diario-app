@@ -45,8 +45,8 @@ export class RequestQueueInterceptor implements HttpInterceptor {
     return this.send(req, next, 0);
   }
 
-  // Os envios da API são idempotentes (buscam o registro antes de criar),
-  // então repetir um POST não duplica lançamento.
+  // Só GET é repetido: um envio repetido pode chegar depois de uma correção
+  // mais nova do mesmo lançamento. O envio que falha fica na fila do aparelho.
   private send(
     req: HttpRequest<any>,
     next: HttpHandler,
@@ -54,7 +54,11 @@ export class RequestQueueInterceptor implements HttpInterceptor {
   ): Observable<HttpEvent<any>> {
     return this.queued(next.handle(req)).pipe(
       catchError((error) => {
-        if (!isTransientHttpError(error) || attempt >= MAX_API_RETRIES) {
+        if (
+          req.method !== 'GET' ||
+          !isTransientHttpError(error) ||
+          attempt >= MAX_API_RETRIES
+        ) {
           return throwError(() => error);
         }
 
