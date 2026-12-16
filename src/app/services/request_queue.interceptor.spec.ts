@@ -144,6 +144,18 @@ describe('RequestQueueInterceptor', () => {
     expect(status).toBe(503);
   }));
 
+  it('does not retry a send, which stays in the device queue', () => {
+    let status: number | undefined;
+    http
+      .post(apiUrl, {})
+      .subscribe({ error: (error) => (status = error.status) });
+
+    pending()[0].flush('', { status: 503, statusText: 'Unavailable' });
+
+    expect(pending().length).toBe(0);
+    expect(status).toBe(503);
+  });
+
   it('does not retry a request the server refused', () => {
     let status: number | undefined;
     http.get(apiUrl).subscribe({ error: (error) => (status = error.status) });
