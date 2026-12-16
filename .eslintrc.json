@@ -35,7 +35,7 @@
             "style": "camelCase"
           }
         ],
-        "@angular-eslint/prefer-standalone": false
+        "@angular-eslint/prefer-standalone": "off"
       }
     },
     {
