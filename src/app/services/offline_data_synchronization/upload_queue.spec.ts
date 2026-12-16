@@ -31,6 +31,7 @@ describe('uploadQueue', () => {
   const upload = (
     items: any[],
     send: (item: any) => Observable<unknown>,
+    keyOf?: (item: any) => string,
   ): Promise<any> =>
     new Promise((resolve) =>
       uploadQueue(
@@ -38,6 +39,7 @@ describe('uploadQueue', () => {
         queueKey,
         items,
         send,
+        keyOf,
       ).subscribe({
         next: (result) => resolve({ result }),
         error: (error) => resolve({ error }),
@@ -105,6 +107,57 @@ describe('uploadQueue', () => {
 
     expect(result).toEqual({ rejected: 0 });
     expect(storage.data[queueKey]).toEqual([absence(1, true)]);
+  });
+
+  describe('with versions of the same mark', () => {
+    const byStudent = (item: any) => String(item.studentId);
+
+    it('sends only the latest version and removes the older ones with it', async () => {
+      const items = [absence(1, false), absence(2), absence(1, true)];
+      storage.data[queueKey] = items;
+      const sent: any[] = [];
+
+      const { result } = await upload(
+        items,
+        (item) => {
+          sent.push(item);
+          return of({});
+        },
+        byStudent,
+      );
+
+      expect(result).toEqual({ rejected: 0 });
+      expect(sent).toEqual([absence(1, true), absence(2)]);
+      expect(storage.data[queueKey]).toEqual([]);
+    });
+
+    it('removes an older version that failed when a newer one is sent', async () => {
+      storage.data[queueKey] = [absence(1, false), absence(1, true)];
+
+      const { result } = await upload(
+        [absence(1, true)],
+        () => of({}),
+        byStudent,
+      );
+
+      expect(result).toEqual({ rejected: 0 });
+      expect(storage.data[queueKey]).toEqual([]);
+    });
+
+    it('keeps a newer version added while the older one was being sent', async () => {
+      storage.data[queueKey] = [absence(1, false)];
+
+      await upload(
+        [absence(1, false)],
+        () => {
+          storage.data[queueKey] = [absence(1, false), absence(1, true)];
+          return of({});
+        },
+        byStudent,
+      );
+
+      expect(storage.data[queueKey]).toEqual([absence(1, true)]);
+    });
   });
 
   it('finishes without sending when the queue is empty', async () => {
