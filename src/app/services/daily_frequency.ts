@@ -124,7 +124,9 @@ export class DailyFrequencyService {
   }
 
   private synchronizeDailyFrequencies(dailyFrequencies: any[]): void {
-    this.dailyFrequenciesSynchronizer.sync(dailyFrequencies).subscribe();
+    this.dailyFrequenciesSynchronizer.sync(dailyFrequencies).subscribe({
+      error: (error) => console.error('Erro ao enviar a frequência:', error),
+    });
   }
 
   private getOfflineStudentsDisciplineAbsence(
