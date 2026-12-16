@@ -37,6 +37,14 @@ export class DailyFrequencyStudentsSynchronizer {
                 teacher_id: user.teacher_id,
               },
             ),
+          (dfs) =>
+            [
+              dfs.classroomId,
+              dfs.disciplineId,
+              dfs.studentId,
+              dfs.classNumber,
+              dfs.frequencyDate,
+            ].join('|'),
         ),
       ),
     );

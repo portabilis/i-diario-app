@@ -28,17 +28,22 @@ export function isRejectedByServer(error: unknown): boolean {
 // gravou e o que ele recusou de vez. O item comparado é o inteiro, então uma
 // marcação alterada enquanto o envio acontecia continua na fila. Se algum envio
 // falhou por outro motivo, o item fica e o envio termina com esse erro.
+//
+// Com keyOf, os itens da mesma chave são versões do mesmo lançamento: só a mais
+// recente é enviada, e quando ela é respondida as anteriores saem junto. Assim
+// uma versão antiga nunca chega ao servidor depois da nova.
 export function uploadQueue<T>(
   storage: StorageService,
   queueKey: string,
   items: T[],
   send: (item: T) => Observable<unknown>,
+  keyOf?: (item: T) => string,
 ): Observable<UploadResult> {
   if (!items?.length) {
     return of({ rejected: 0 });
   }
 
-  const attempts = items.map(
+  const attempts = latestVersions(items, keyOf).map(
     (item): Observable<Outcome<T>> =>
       send(item).pipe(
         map(() => ({ item, outcome: 'sent' as const })),
@@ -65,6 +70,7 @@ export function uploadQueue<T>(
           outcomes
             .filter(({ outcome }) => outcome !== 'failed')
             .map(({ item }) => item),
+          keyOf,
         ),
       ).pipe(map(() => outcomes)),
     ),
@@ -83,20 +89,51 @@ export function uploadQueue<T>(
   );
 }
 
+function latestVersions<T>(items: T[], keyOf?: (item: T) => string): T[] {
+  if (!keyOf) {
+    return items;
+  }
+
+  return [...new Map(items.map((item) => [keyOf(item), item])).values()];
+}
+
+// Tira cada item respondido e, com keyOf, as versões anteriores a ele do mesmo
+// lançamento; versões posteriores ficam.
 async function removeFromQueue<T>(
   storage: StorageService,
   queueKey: string,
   answeredItems: T[],
+  keyOf?: (item: T) => string,
 ): Promise<void> {
   if (answeredItems.length === 0) {
     return;
   }
 
-  const answered = new Set(answeredItems.map((item) => JSON.stringify(item)));
   const queue: T[] = (await storage.get(queueKey)) || [];
+  const removed = new Set<number>();
+
+  answeredItems.forEach((answered) => {
+    const serialized = JSON.stringify(answered);
+    const position = queue
+      .map((item) => JSON.stringify(item))
+      .lastIndexOf(serialized);
+
+    if (position === -1) {
+      return;
+    }
+
+    queue.slice(0, position + 1).forEach((item, index) => {
+      const sameItem = index === position;
+      const olderVersion = keyOf && keyOf(item) === keyOf(answered);
+
+      if (sameItem || olderVersion) {
+        removed.add(index);
+      }
+    });
+  });
 
   await storage.set(
     queueKey,
-    queue.filter((item) => !answered.has(JSON.stringify(item))),
+    queue.filter((_, index) => !removed.has(index)),
   );
 }
