@@ -1,26 +1,21 @@
 import { Injectable } from '@angular/core';
-import { Observable, forkJoin } from 'rxjs';
-import { tap } from 'rxjs/operators';
+import { Observable, forkJoin, of } from 'rxjs';
 import { ClassroomsService } from '../classrooms';
-import { StorageService } from '../storage.service';
 import { User } from '../../data/user.interface';
 
 @Injectable()
 export class ClassroomsPersisterService {
-  constructor(
-    private classrooms: ClassroomsService,
-    private storage: StorageService,
-  ) {}
+  constructor(private classrooms: ClassroomsService) {}
 
-  persist(user: User, unities: any[]): Observable<any> {
-    const classroomsObservables = unities.map((unity) => {
-      return this.classrooms.getOnlineClassrooms(user.teacher_id, unity.id);
-    });
+  fetch(user: User, unities: any[]): Observable<any[]> {
+    if (unities.length === 0) {
+      return of([]);
+    }
 
-    const setClassroomsInStorage = tap((classrooms) =>
-      this.storage.set('classrooms', classrooms),
+    return forkJoin(
+      unities.map((unity) =>
+        this.classrooms.getOnlineClassrooms(user.teacher_id, unity.id),
+      ),
     );
-
-    return forkJoin(classroomsObservables).pipe(setClassroomsInStorage);
   }
 }

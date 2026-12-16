@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
-import { Observable, of, forkJoin, switchMap } from 'rxjs';
-import { catchError, map, tap } from 'rxjs/operators';
+import { Observable, forkJoin, from, of } from 'rxjs';
+import { concatMap, map, switchMap } from 'rxjs/operators';
 import { ClassroomsPersisterService } from './classrooms_persister';
 import { ContentLessonPlansPersisterService } from './content_lesson_plans_persister';
 import { ContentRecordsPersisterService } from './content_records_persister';
@@ -10,12 +10,25 @@ import { LessonPlansPersisterService } from './lesson_plans_persister';
 import { SchoolCalendarsPersisterService } from './school_calendars_persister';
 import { TeachingPlansPersisterService } from './teaching_plans_persister';
 import { UnitiesPersisterService } from './unities_persister';
-import { ConnectionService } from '../connection';
 import { User } from '../../data/user.interface';
-import { DisciplineFrequenciesPersisterService } from './discipline_frequencies_persister';
 import { StudentsPersisterService } from './students_persister';
-import { GlobalFrequenciesPersisterService } from './global_frequencies_persister';
+import { FrequenciesPersisterService } from './frequencies_persister';
 import { StorageService } from '../storage.service';
+
+// Chaves do aparelho regravadas por inteiro a cada sincronização.
+const PERSISTED_KEYS = [
+  'unities',
+  'lessonPlans',
+  'contentRecords',
+  'contentLessonPlans',
+  'teachingPlans',
+  'schoolCalendars',
+  'classrooms',
+  'examRules',
+  'disciplines',
+  'students',
+  'frequencies',
+] as const;
 
 @Injectable()
 export class OfflineDataPersisterService {
@@ -30,110 +43,73 @@ export class OfflineDataPersisterService {
     private contentLessonPlansPersister: ContentLessonPlansPersisterService,
     private contentRecordsPersister: ContentRecordsPersisterService,
     private teachingPlansPersister: TeachingPlansPersisterService,
-    private disciplineFrequenciesPersister: DisciplineFrequenciesPersisterService,
     private studentsPersister: StudentsPersisterService,
-    private globalFrequenciesPersister: GlobalFrequenciesPersisterService,
-    private connectionService: ConnectionService,
+    private frequenciesPersister: FrequenciesPersisterService,
   ) {}
 
-  private clearStorage(): void {
-    this.storage.remove('classrooms').then();
-    this.storage.remove('contentLessonPlans').then();
-    this.storage.remove('contentRecords').then();
-    this.storage.remove('disciplines').then();
-    this.storage.remove('examRules').then();
-    this.storage.remove('frequencies').then();
-    this.storage.remove('lessonPlans').then();
-    this.storage.remove('schoolCalendars').then();
-    this.storage.remove('teachingPlans').then();
-    this.storage.remove('unities').then();
-  }
-
+  // Baixa tudo antes de gravar: se um pedido falha, o aparelho continua com os
+  // dados da sincronização anterior, sem misturar com os novos.
   persist(user: User): Observable<any> {
-    // Antes de uma sincronização ser executada é necessário limpar o storage
-    // para evitar que os dados sejam duplicados. Isso acontecia com as
-    // frequências que apareciam duplicadas pelo número de sincronizações
-    // feitas.
-    if (this.connectionService.isOnline) {
-      this.clearStorage();
+    if (!user?.teacher_id) {
+      throw new Error('Seu usuário não possui vínculo de professor.');
     }
 
-    return of(user).pipe(
-      map((user) => ({ user })),
+    return of({}).pipe(
+      // As unidades (escolas), os planos e os conteúdos
+      switchMap(() =>
+        forkJoin({
+          unities: this.unitiesPersister.fetch(user),
+          lessonPlans: this.lessonPlansPersister.fetch(user),
+          contentRecords: this.contentRecordsPersister.fetch(user),
+          contentLessonPlans: this.contentLessonPlansPersister.fetch(user),
+          teachingPlans: this.teachingPlansPersister.fetch(user),
+        }),
+      ),
 
-      tap(({ user }) => {
-        if (!user.teacher_id) {
-          throw new Error('Seu usuário não possui vínculo de professor.');
+      // Os calendários letivos e as turmas, que dependem das unidades
+      switchMap((payload) =>
+        forkJoin({
+          schoolCalendars: this.schoolCalendarsPersister.fetch(payload.unities),
+          classrooms: this.classroomsPersister.fetch(user, payload.unities),
+        }).pipe(map((result) => ({ ...payload, ...result }))),
+      ),
+
+      // As regras de avaliação, as disciplinas e os alunos, que dependem das turmas
+      switchMap((payload) => {
+        const classroomIds: number[] = payload.classrooms
+          .flatMap((classroomList: any) => classroomList.data)
+          .map((classroom: { id: number }) => classroom.id);
+
+        if (classroomIds.length === 0) {
+          return of({
+            ...payload,
+            examRules: [],
+            disciplines: [],
+            students: [],
+          });
         }
+
+        return forkJoin({
+          examRules: this.examRulesPersister.fetch(user, classroomIds),
+          disciplines: this.disciplinesPersister.fetch(user, classroomIds),
+          students: this.studentsPersister.fetch(user, classroomIds),
+        }).pipe(map((result) => ({ ...payload, ...result })));
       }),
 
-      // Passo 1
-      // Sincronizar as unidades (escolas)
-      // Sincronizar os planos de ensinos
-      // Sincronizar os conteúdos dos planos de ensinos
-      // Sincronizar os conteúdos
-      // Sincronizar os planos de aula
+      // As frequências, que dependem das disciplinas
       switchMap((payload) =>
-        forkJoin({
-          unities: this.unitiesPersister.persist(user),
-          lessonPlans: this.lessonPlansPersister.persist(user),
-          contentRecords: this.contentRecordsPersister.persist(user),
-          contentLessonPlans: this.contentLessonPlansPersister.persist(user),
-          teachingPlans: this.teachingPlansPersister.persist(user),
-        }).pipe(map((result) => ({ ...payload, ...result }))),
+        this.frequenciesPersister
+          .fetch(user, payload.disciplines)
+          .pipe(map((frequencies) => ({ ...payload, frequencies }))),
       ),
 
-      // Passo 2
-      // Sincronizar os calendários letivos: depende das unidades
-      // Sincronizar as turmas: depende das unidades
-      switchMap((payload) =>
-        forkJoin({
-          schoolCalendars: this.schoolCalendarsPersister.persist(
-            user,
-            payload.unities,
+      concatMap((payload: any) =>
+        from(
+          Promise.all(
+            PERSISTED_KEYS.map((key) => this.storage.set(key, payload[key])),
           ),
-          classrooms: this.classroomsPersister.persist(user, payload.unities),
-        }).pipe(map((result) => ({ ...payload, ...result }))),
+        ).pipe(map(() => payload)),
       ),
-
-      // Passo 3
-      // Sincronizar as regras de avaliação: depende das turmas
-      // Sincronizar as disciplinas: depende das turmas
-      switchMap((payload) =>
-        forkJoin({
-          examRules: this.examRulesPersister.persist(user, payload.classrooms),
-          disciplines: this.disciplinesPersister.persist(
-            user,
-            payload.classrooms,
-          ),
-        }).pipe(map((result) => ({ ...payload, ...result }))),
-      ),
-
-      // Passo 4
-      // Sincronizar as frequências por dia: depende das turmas e da regra de avaliação
-      // Sincronizar as frequências por componente: depende das disciplinas e da regra de avaliação
-      // Sincronizar os alunos: depende das turmas (dentro de disciplina) e das disciplinas
-      switchMap((payload) =>
-        forkJoin({
-          globalFrequencies: this.globalFrequenciesPersister.persist(
-            user,
-            payload.classrooms,
-            payload.examRules,
-          ),
-          disciplineFrequencies: this.disciplineFrequenciesPersister.persist(
-            user,
-            payload.disciplines,
-            payload.examRules,
-          ),
-          students: this.studentsPersister.persist(user, payload.disciplines),
-        }).pipe(map((result) => ({ ...payload, ...result }))),
-      ),
-
-      // Manipulador de erros global
-      catchError((error) => {
-        console.error(error);
-        throw error;
-      }),
     );
   }
 }

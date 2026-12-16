@@ -1,27 +1,15 @@
 import { Injectable } from '@angular/core';
-import { forkJoin } from 'rxjs';
-import { tap } from 'rxjs/operators';
+import { Observable, forkJoin } from 'rxjs';
 import { ContentLessonPlansService } from '../content_lesson_plans';
-import { StorageService } from '../storage.service';
 import { User } from '../../data/user.interface';
 
 @Injectable()
 export class ContentLessonPlansPersisterService {
-  constructor(
-    private contentLessonPlansService: ContentLessonPlansService,
-    private storage: StorageService,
-  ) {}
+  constructor(private contentLessonPlansService: ContentLessonPlansService) {}
 
-  persist(user: User) {
-    const contentLessonPlansObservables =
-      this.contentLessonPlansService.getContentLessonPlans(user.teacher_id);
-
-    const setLessonPlansInStorage = tap((contentLessonPlans) =>
-      this.storage.set('contentLessonPlans', contentLessonPlans),
-    );
-
-    return forkJoin([contentLessonPlansObservables]).pipe(
-      setLessonPlansInStorage,
-    );
+  fetch(user: User): Observable<any[]> {
+    return forkJoin([
+      this.contentLessonPlansService.getContentLessonPlans(user.teacher_id),
+    ]);
   }
 }
