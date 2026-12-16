@@ -7,6 +7,7 @@ import { IonicModule, IonicRouteStrategy } from '@ionic/angular';
 import { AppRoutingModule } from './app-routing.module';
 import { AppComponent } from './app.component';
 import { InterceptService } from './services/intercept.service';
+import { RequestQueueInterceptor } from './services/request_queue.interceptor';
 import {
   HTTP_INTERCEPTORS,
   provideHttpClient,
@@ -72,6 +73,11 @@ import { DailyFrequencyStudentService } from './services/daily_frequency_student
     {
       provide: HTTP_INTERCEPTORS,
       useClass: InterceptService,
+      multi: true,
+    },
+    {
+      provide: HTTP_INTERCEPTORS,
+      useClass: RequestQueueInterceptor,
       multi: true,
     },
     provideHttpClient(withInterceptorsFromDi()),
