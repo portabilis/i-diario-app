@@ -5,7 +5,7 @@ import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { AuthService } from '../auth';
 import { StorageService } from '../storage.service';
-import { UploadResult, uploadQueue } from './upload_queue';
+import { uploadQueue } from './upload_queue';
 
 @Injectable()
 export class DailyFrequenciesSynchronizer {
@@ -16,7 +16,7 @@ export class DailyFrequenciesSynchronizer {
     private storage: StorageService,
   ) {}
 
-  public sync(dailyFrequencies: any[]): Observable<UploadResult> {
+  public sync(dailyFrequencies: any[]): Observable<void> {
     return this.auth.currentUser().pipe(
       concatMap((user) =>
         uploadQueue(

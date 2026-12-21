@@ -3,12 +3,10 @@ import { Observable, forkJoin, from, of, throwError } from 'rxjs';
 import { catchError, concatMap, map } from 'rxjs/operators';
 import { StorageService } from '../storage.service';
 
-export interface UploadResult {
-  rejected: number;
-}
-
-// Respostas em que o servidor recusa o lançamento de vez: reenviar não muda o
-// resultado. Qualquer outra falha pode passar e mantém o item na fila.
+// Respostas em que o servidor recusa o lançamento de vez, como a turma que não
+// existe mais: reenviar não muda o resultado e o professor não tem o que
+// corrigir, então o item sai da fila sem aviso. Qualquer outra falha pode
+// passar e mantém o item na fila.
 const REJECTED_STATUSES = [400, 404, 422];
 
 type Outcome<T> = {
@@ -38,9 +36,9 @@ export function uploadQueue<T>(
   items: T[],
   send: (item: T) => Observable<unknown>,
   keyOf?: (item: T) => string,
-): Observable<UploadResult> {
+): Observable<void> {
   if (!items?.length) {
-    return of({ rejected: 0 });
+    return of(undefined);
   }
 
   const attempts = latestVersions(items, keyOf).map(
@@ -81,10 +79,7 @@ export function uploadQueue<T>(
         return throwError(() => failure.error);
       }
 
-      return of({
-        rejected: outcomes.filter(({ outcome }) => outcome === 'rejected')
-          .length,
-      });
+      return of(undefined);
     }),
   );
 }

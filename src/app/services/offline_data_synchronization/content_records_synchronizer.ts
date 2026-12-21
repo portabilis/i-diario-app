@@ -3,7 +3,7 @@ import { Observable } from 'rxjs';
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { StorageService } from '../storage.service';
-import { UploadResult, uploadQueue } from './upload_queue';
+import { uploadQueue } from './upload_queue';
 
 @Injectable()
 export class ContentRecordsSynchronizer {
@@ -13,10 +13,7 @@ export class ContentRecordsSynchronizer {
     private storage: StorageService,
   ) {}
 
-  public sync(
-    contentRecords: any[],
-    teacherId: number,
-  ): Observable<UploadResult> {
+  public sync(contentRecords: any[], teacherId: number): Observable<void> {
     return uploadQueue(
       this.storage,
       'contentRecordsToSync',

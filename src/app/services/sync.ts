@@ -16,9 +16,9 @@ import {
   concatMap,
   finalize,
   map,
-  reduce,
   switchMap,
   tap,
+  toArray,
 } from 'rxjs/operators';
 import { ConnectionService } from './connection';
 import { UtilsService } from './utils';
@@ -73,18 +73,9 @@ export class SyncProvider {
     await this.showLoading();
   }
 
-  async completeSync(rejected = 0) {
+  async completeSync() {
     this.isSyncingStatus = false;
     await this.hideLoading();
-
-    if (rejected > 0) {
-      await this.messages.showAlert(
-        `Sincronização concluída, mas o servidor recusou ${rejected} lançamento(s) feito(s) no aparelho, que foram descartados. Confira as frequências e os conteúdos das últimas aulas.`,
-        'Fim da sincronização',
-      );
-      return;
-    }
-
     await this.messages.showAlert(
       'Sincronização concluída com sucesso.',
       'Fim da sincronização',
@@ -336,20 +327,14 @@ export class SyncProvider {
       // Envia o que foi lançado no aparelho. Se algum envio falhar, a
       // sincronização para aqui: baixar os dados do servidor cobriria o
       // lançamento que ainda não chegou lá.
-      concatMap((user) =>
-        this.uploadPending(user).pipe(map((rejected) => ({ user, rejected }))),
-      ),
+      concatMap((user) => this.uploadPending(user).pipe(map(() => user))),
 
       // Baixa os dados do servidor
-      concatMap(({ user, rejected }) =>
-        this.offlineDataPersister
-          .persist(user)
-          .pipe(map((result) => ({ ...result, rejected }))),
-      ),
+      concatMap((user) => this.offlineDataPersister.persist(user)),
 
       // Encerra o loading e define a data da última sincronização
-      tap(({ rejected }) => {
-        this.completeSync(rejected).then(() => {});
+      tap(() => {
+        this.completeSync().then(() => {});
         this.setSyncDate();
       }),
 
@@ -387,8 +372,7 @@ export class SyncProvider {
     );
   }
 
-  // Devolve quantos lançamentos o servidor recusou de vez.
-  private uploadPending(user: User): Observable<number> {
+  private uploadPending(user: User): Observable<void> {
     return forkJoin({
       dailyFrequenciesToSync: from(this.storage.get('dailyFrequenciesToSync')),
       dailyFrequencyStudentsToSync: from(
@@ -411,7 +395,8 @@ export class SyncProvider {
           ),
         ),
       ),
-      reduce((rejected, result) => rejected + result.rejected, 0),
+      toArray(),
+      map(() => undefined),
     );
   }
 
