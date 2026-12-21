@@ -42,6 +42,7 @@ describe('uploadQueue', () => {
         keyOf,
       ).subscribe({
         next: (result) => resolve({ result }),
+        complete: () => resolve({}),
         error: (error) => resolve({ error }),
       }),
     );
@@ -57,7 +58,7 @@ describe('uploadQueue', () => {
 
     const { result } = await upload(items, () => of({}));
 
-    expect(result).toEqual({ rejected: 0 });
+    expect(result).toBeUndefined();
     expect(storage.data[queueKey]).toEqual([absence(4)]);
   });
 
@@ -83,17 +84,18 @@ describe('uploadQueue', () => {
     expect(storage.data[queueKey]).toEqual(items);
   });
 
-  it('drops and counts the items the server refused for good', async () => {
+  it('drops the items the server refused for good and finishes without error', async () => {
     const items = [absence(1), absence(2), absence(3)];
     storage.data[queueKey] = items;
 
-    const { result } = await upload(items, (item) =>
+    const { result, error } = await upload(items, (item) =>
       item.studentId === 1
         ? of({})
         : httpError(item.studentId === 2 ? 422 : 404),
     );
 
-    expect(result).toEqual({ rejected: 2 });
+    expect(error).toBeUndefined();
+    expect(result).toBeUndefined();
     expect(storage.data[queueKey]).toEqual([]);
   });
 
@@ -105,7 +107,7 @@ describe('uploadQueue', () => {
       return of({});
     });
 
-    expect(result).toEqual({ rejected: 0 });
+    expect(result).toBeUndefined();
     expect(storage.data[queueKey]).toEqual([absence(1, true)]);
   });
 
@@ -126,7 +128,7 @@ describe('uploadQueue', () => {
         byStudent,
       );
 
-      expect(result).toEqual({ rejected: 0 });
+      expect(result).toBeUndefined();
       expect(sent).toEqual([absence(1, true), absence(2)]);
       expect(storage.data[queueKey]).toEqual([]);
     });
@@ -140,7 +142,7 @@ describe('uploadQueue', () => {
         byStudent,
       );
 
-      expect(result).toEqual({ rejected: 0 });
+      expect(result).toBeUndefined();
       expect(storage.data[queueKey]).toEqual([]);
     });
 
@@ -165,7 +167,7 @@ describe('uploadQueue', () => {
 
     const { result } = await upload([], send);
 
-    expect(result).toEqual({ rejected: 0 });
+    expect(result).toBeUndefined();
     expect(send).not.toHaveBeenCalled();
   });
 });
