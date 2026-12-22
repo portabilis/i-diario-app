@@ -14,6 +14,7 @@ import { User } from '../../data/user.interface';
 import { StudentsPersisterService } from './students_persister';
 import { FrequenciesPersisterService } from './frequencies_persister';
 import { StorageService } from '../storage.service';
+import { SyncError } from '../sync_error';
 
 // Chaves do aparelho regravadas por inteiro a cada sincronização.
 const PERSISTED_KEYS = [
@@ -51,7 +52,7 @@ export class OfflineDataPersisterService {
   // dados da sincronização anterior, sem misturar com os novos.
   persist(user: User): Observable<any> {
     if (!user?.teacher_id) {
-      throw new Error('Seu usuário não possui vínculo de professor.');
+      throw new SyncError('Seu usuário não possui vínculo de professor.');
     }
 
     return of({}).pipe(

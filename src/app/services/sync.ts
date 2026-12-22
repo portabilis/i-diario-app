@@ -1,6 +1,5 @@
 import { Injectable, EventEmitter } from '@angular/core';
 import { AlertController, LoadingController } from '@ionic/angular';
-import { HttpErrorResponse } from '@angular/common/http';
 import {
   EMPTY,
   Observable,
@@ -28,7 +27,7 @@ import { DailyFrequenciesSynchronizer } from './offline_data_synchronization/dai
 import { OfflineDataPersisterService } from './offline_data_persistence/offline_data_persister';
 import { MessagesService } from './messages';
 import { StorageService } from './storage.service';
-import { isTransientHttpError } from './request_queue.interceptor';
+import { SYNC_FAILED_MESSAGE, syncErrorMessage } from './sync_error';
 import { User } from '../data/user.interface';
 
 @Injectable()
@@ -85,10 +84,7 @@ export class SyncProvider {
   async handleError(errorMessage?: string) {
     this.isSyncingStatus = false;
     await this.hideLoading();
-    await this.messages.showError(
-      errorMessage || 'Não foi possível concluir a sincronização.',
-      'Erro',
-    );
+    await this.messages.showError(errorMessage || SYNC_FAILED_MESSAGE, 'Erro');
   }
 
   isSyncing() {
@@ -364,7 +360,7 @@ export class SyncProvider {
 
       catchError((error) => {
         console.error(error);
-        this.handleError(this.errorMessage(error)).then(() => {});
+        this.handleError(syncErrorMessage(error)).then(() => {});
         return EMPTY;
       }),
 
@@ -398,21 +394,5 @@ export class SyncProvider {
       toArray(),
       map(() => undefined),
     );
-  }
-
-  private errorMessage(error: unknown): string {
-    if (isTransientHttpError(error)) {
-      return 'O servidor está ocupado ou a conexão caiu. O que você lançou continua salvo no aparelho; tente sincronizar de novo em alguns minutos.';
-    }
-
-    if (error instanceof HttpErrorResponse) {
-      return 'Não foi possível sincronizar com o servidor. O que você lançou continua salvo no aparelho; tente de novo mais tarde.';
-    }
-
-    if (error instanceof Error && error.message) {
-      return error.message;
-    }
-
-    return 'Não foi possível concluir a sincronização.';
   }
 }
