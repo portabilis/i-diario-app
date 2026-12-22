@@ -47,20 +47,8 @@ export class ApiService {
     return this.serverUrl + '/api/v2/classroom_students/by_classrooms.json';
   }
 
-  getTeacherDisciplinesUrl() {
-    return this.serverUrl + '/api/v2/teacher_disciplines.json';
-  }
-
-  getExamRulesUrl() {
-    return this.serverUrl + '/api/v2/exam_rules.json';
-  }
-
   getSchoolCalendarUrl() {
     return this.serverUrl + '/api/v2/calendarios-letivo.json';
-  }
-
-  getClassroomStudentsUrl() {
-    return this.serverUrl + '/api/v2/classroom_students.json';
   }
 
   getTeacherUnitiesUrl() {
