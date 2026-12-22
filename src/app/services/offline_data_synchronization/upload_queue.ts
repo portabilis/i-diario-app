@@ -28,8 +28,9 @@ export function isRejectedByServer(error: unknown): boolean {
 // falhou por outro motivo, o item fica e o envio termina com esse erro.
 //
 // Com keyOf, os itens da mesma chave são versões do mesmo lançamento: só a mais
-// recente é enviada, e quando ela é respondida as anteriores saem junto. Assim
-// uma versão antiga nunca chega ao servidor depois da nova.
+// recente é enviada, e quando ela é respondida as anteriores saem junto. A
+// garantia vale dentro de uma chamada: duas chamadas simultâneas podem chegar ao
+// servidor fora de ordem.
 export function uploadQueue<T>(
   storage: StorageService,
   queueKey: string,
