@@ -6,6 +6,7 @@ import { Storage } from '@ionic/storage-angular';
 })
 export class StorageService {
   private initialized = false;
+  private lastUpdate: Promise<void> = Promise.resolve();
   public serverUrl: string = '';
 
   constructor(private storage: Storage) {}
@@ -54,6 +55,17 @@ export class StorageService {
 
   async get(key: string) {
     return await this.storage.get(key);
+  }
+
+  // Lê, altera e grava uma chave, uma alteração por vez: duas alterações
+  // simultâneas leriam o mesmo valor, e a última gravação desfaria a outra.
+  update(key: string, change: (current: any) => any): Promise<void> {
+    const update = this.lastUpdate.then(async () =>
+      this.set(key, change(await this.get(key))),
+    );
+    this.lastUpdate = update.catch(() => undefined);
+
+    return update;
   }
 
   async remove(key: string) {

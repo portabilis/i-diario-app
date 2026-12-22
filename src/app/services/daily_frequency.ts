@@ -124,7 +124,9 @@ export class DailyFrequencyService {
   }
 
   private synchronizeDailyFrequencies(dailyFrequencies: any[]): void {
-    this.dailyFrequenciesSynchronizer.sync(dailyFrequencies).subscribe();
+    this.dailyFrequenciesSynchronizer.sync(dailyFrequencies).subscribe({
+      error: (error) => console.error('Erro ao enviar a frequência:', error),
+    });
   }
 
   private getOfflineStudentsDisciplineAbsence(
@@ -328,23 +330,23 @@ export class DailyFrequencyService {
     return 0;
   }
 
-  getFrequencies(
+  // Frequências da turma em todas as disciplinas informadas, num pedido só. Na
+  // turma de frequência geral o servidor ignora as disciplinas.
+  getClassroomFrequencies(
     classroomId: number,
-    disciplineId: number,
+    disciplineIds: number[],
     teacherId: number,
-  ): Observable<any> {
-    const params = new HttpParams()
-      .set('classroom_id', classroomId.toString())
-      .set('discipline_id', disciplineId.toString())
-      .set('teacher_id', teacherId.toString());
+  ): Observable<any[]> {
+    const params = new HttpParams({
+      fromObject: {
+        classroom_id: classroomId,
+        teacher_id: teacherId,
+        'discipline_ids[]': disciplineIds,
+      },
+    });
 
-    return this.http.get<any>(this.api.getDailyFrequencyUrl(), { params }).pipe(
-      map((response) => ({
-        data: response,
-        classroomId,
-        disciplineId,
-        teacherId,
-      })),
-    );
+    return this.http
+      .get<any>(this.api.getDailyFrequenciesByClassroomUrl(), { params })
+      .pipe(map((response) => response.daily_frequencies));
   }
 }

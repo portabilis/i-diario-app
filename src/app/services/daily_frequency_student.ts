@@ -39,17 +39,14 @@ export class DailyFrequencyStudentService {
   private _updateFrequency(frequency: any): Observable<any> {
     return new Observable((observer) => {
       forkJoin([
-        from(this.storage.get('dailyFrequencyStudentsToSync')),
+        from(
+          this.storage.update('dailyFrequencyStudentsToSync', (queue) =>
+            (queue || []).concat(frequency),
+          ),
+        ),
         from(this.storage.get('frequencies')),
       ]).subscribe((results) => {
-        const existingDailyFrequencyStudentsToSync = results[0] || [];
         const frequencies: any = results[1] || [];
-        const dailyFrequencyStudentsToSync =
-          existingDailyFrequencyStudentsToSync.concat(frequency);
-        this.storage.set(
-          'dailyFrequencyStudentsToSync',
-          dailyFrequencyStudentsToSync,
-        );
         this.updateLocalFrequency(frequency, frequencies);
 
         setTimeout(() => {

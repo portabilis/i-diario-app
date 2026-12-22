@@ -31,20 +31,24 @@ export class ApiService {
     return this.serverUrl + '/api/v2/diario-de-frequencia.json';
   }
 
-  getTeacherDisciplinesUrl() {
-    return this.serverUrl + '/api/v2/teacher_disciplines.json';
+  getDailyFrequenciesByClassroomUrl() {
+    return this.serverUrl + '/api/v2/diario-de-frequencia/by_classroom.json';
   }
 
-  getExamRulesUrl() {
-    return this.serverUrl + '/api/v2/exam_rules.json';
+  getTeacherDisciplinesByClassroomsUrl() {
+    return this.serverUrl + '/api/v2/teacher_disciplines/by_classrooms.json';
+  }
+
+  getExamRulesByClassroomsUrl() {
+    return this.serverUrl + '/api/v2/exam_rules/by_classrooms.json';
+  }
+
+  getClassroomStudentsByClassroomsUrl() {
+    return this.serverUrl + '/api/v2/classroom_students/by_classrooms.json';
   }
 
   getSchoolCalendarUrl() {
     return this.serverUrl + '/api/v2/calendarios-letivo.json';
-  }
-
-  getClassroomStudentsUrl() {
-    return this.serverUrl + '/api/v2/classroom_students.json';
   }
 
   getTeacherUnitiesUrl() {

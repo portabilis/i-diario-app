@@ -1,29 +1,16 @@
 import { Injectable } from '@angular/core';
-import { Observable, forkJoin } from 'rxjs';
-import { tap } from 'rxjs/operators';
+import { Observable } from 'rxjs';
 import { ExamRulesService } from '../exam_rules';
 import { User } from '../../data/user.interface';
-import { StorageService } from '../storage.service';
 
 @Injectable()
 export class ExamRulesPersisterService {
-  constructor(
-    private storage: StorageService,
-    private examRules: ExamRulesService,
-  ) {}
+  constructor(private examRules: ExamRulesService) {}
 
-  persist(user: User, classrooms: any[]): Observable<any> {
-    // TODO entender melhor esta estrutura
-    const examRulesObservables = classrooms
-      .flatMap((classroomList) => classroomList.data)
-      .map((classroom: { id: number }) =>
-        this.examRules.getOnlineExamRules(user.teacher_id, classroom.id),
-      );
-
-    const setExamRulesInStorage = tap((examRules) =>
-      this.storage.set('examRules', examRules),
+  fetch(user: User, classroomIds: number[]): Observable<any[]> {
+    return this.examRules.getOnlineExamRulesByClassrooms(
+      user.teacher_id,
+      classroomIds,
     );
-
-    return forkJoin(examRulesObservables).pipe(setExamRulesInStorage);
   }
 }

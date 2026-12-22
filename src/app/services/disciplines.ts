@@ -15,21 +15,24 @@ export class DisciplinesService {
     private api: ApiService,
   ) {}
 
-  getOnlineDisciplines(
+  // Uma entrada por turma, no formato que getOfflineDisciplines lê.
+  getOnlineDisciplinesByClassrooms(
     teacherId: number,
-    classroomId: number,
-  ): Observable<{ data: any; classroomId: number }> {
-    const params = new HttpParams()
-      .set('teacher_id', teacherId.toString())
-      .set('classroom_id', classroomId.toString());
+    classroomIds: number[],
+  ): Observable<{ data: any; classroomId: number }[]> {
+    const params = new HttpParams({
+      fromObject: { teacher_id: teacherId, 'classroom_ids[]': classroomIds },
+    });
 
     return this.http
-      .get<any>(this.api.getTeacherDisciplinesUrl(), { params })
+      .get<any>(this.api.getTeacherDisciplinesByClassroomsUrl(), { params })
       .pipe(
-        map((response) => ({
-          data: response,
-          classroomId,
-        })),
+        map((response) =>
+          response.teacher_disciplines.map((item: any) => ({
+            data: item.disciplines,
+            classroomId: item.classroom_id,
+          })),
+        ),
       );
   }
 

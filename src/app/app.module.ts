@@ -7,6 +7,7 @@ import { IonicModule, IonicRouteStrategy } from '@ionic/angular';
 import { AppRoutingModule } from './app-routing.module';
 import { AppComponent } from './app.component';
 import { InterceptService } from './services/intercept.service';
+import { RequestQueueInterceptor } from './services/request_queue.interceptor';
 import {
   HTTP_INTERCEPTORS,
   provideHttpClient,
@@ -34,14 +35,13 @@ import { ExamRulesPersisterService } from './services/offline_data_persistence/e
 import { ExamRulesService } from './services/exam_rules';
 import { DisciplinesPersisterService } from './services/offline_data_persistence/disciplines_persister';
 import { DisciplinesService } from './services/disciplines';
-import { DisciplineFrequenciesPersisterService } from './services/offline_data_persistence/discipline_frequencies_persister';
 import { DailyFrequencyService } from './services/daily_frequency';
 import { StudentsService } from './services/students';
 import { OfflineClassroomFinder } from './services/offline_data_finder/classrooms';
 import { OfflineDisciplineFinder } from './services/offline_data_finder/disciplines';
 import { OfflineUnityFinder } from './services/offline_data_finder/unities';
 import { StudentsPersisterService } from './services/offline_data_persistence/students_persister';
-import { GlobalFrequenciesPersisterService } from './services/offline_data_persistence/global_frequencies_persister';
+import { FrequenciesPersisterService } from './services/offline_data_persistence/frequencies_persister';
 import { SchoolCalendarsPersisterService } from './services/offline_data_persistence/school_calendars_persister';
 import { LessonPlansPersisterService } from './services/offline_data_persistence/lesson_plans_persister';
 import { LessonPlansService } from './services/lesson_plans';
@@ -74,6 +74,11 @@ import { DailyFrequencyStudentService } from './services/daily_frequency_student
       useClass: InterceptService,
       multi: true,
     },
+    {
+      provide: HTTP_INTERCEPTORS,
+      useClass: RequestQueueInterceptor,
+      multi: true,
+    },
     provideHttpClient(withInterceptorsFromDi()),
     ApiService,
     ConnectionService,
@@ -94,14 +99,13 @@ import { DailyFrequencyStudentService } from './services/daily_frequency_student
     ExamRulesService,
     DisciplinesPersisterService,
     DisciplinesService,
-    DisciplineFrequenciesPersisterService,
     DailyFrequencyService,
     StudentsService,
     OfflineClassroomFinder,
     OfflineDisciplineFinder,
     OfflineUnityFinder,
     StudentsPersisterService,
-    GlobalFrequenciesPersisterService,
+    FrequenciesPersisterService,
     SchoolCalendarsPersisterService,
     LessonPlansPersisterService,
     LessonPlansService,

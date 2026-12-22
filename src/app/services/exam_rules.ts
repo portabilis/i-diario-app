@@ -13,20 +13,25 @@ export class ExamRulesService {
     private api: ApiService,
   ) {}
 
-  getOnlineExamRules(
+  // Uma entrada por turma, no formato que getOfflineExamRules lê.
+  getOnlineExamRulesByClassrooms(
     teacherId: number,
-    classroomId: number,
-  ): Observable<{ data: any; classroomId: number }> {
-    const params = new HttpParams()
-      .set('teacher_id', teacherId)
-      .set('classroom_id', classroomId);
+    classroomIds: number[],
+  ): Observable<{ data: any; classroomId: number }[]> {
+    const params = new HttpParams({
+      fromObject: { teacher_id: teacherId, 'classroom_ids[]': classroomIds },
+    });
 
-    return this.http.get<any>(this.api.getExamRulesUrl(), { params }).pipe(
-      map((response) => ({
-        data: response,
-        classroomId,
-      })),
-    );
+    return this.http
+      .get<any>(this.api.getExamRulesByClassroomsUrl(), { params })
+      .pipe(
+        map((response) =>
+          response.exam_rules.map((item: any) => ({
+            data: { exam_rule: item.exam_rule },
+            classroomId: item.classroom_id,
+          })),
+        ),
+      );
   }
 
   getOfflineExamRules(classroomId: number) {

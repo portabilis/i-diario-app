@@ -4,7 +4,6 @@ import {
   HttpRequest,
   HttpHandler,
   HttpEvent,
-  HttpHeaders,
 } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from 'src/environments/environment';
@@ -18,12 +17,11 @@ export class InterceptService implements HttpInterceptor {
     req: HttpRequest<any>,
     next: HttpHandler,
   ): Observable<HttpEvent<any>> {
-    const accessToken = environment.app.token;
-
     const authReq = req.clone({
-      headers: new HttpHeaders({
-        Authorization: `Bearer ${accessToken}`,
-      }),
+      setHeaders: {
+        Authorization: `Bearer ${environment.app.token}`,
+        'X-App-Version': environment.app.version,
+      },
     });
 
     return next.handle(authReq);

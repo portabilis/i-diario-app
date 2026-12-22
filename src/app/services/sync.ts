@@ -1,7 +1,24 @@
 import { Injectable, EventEmitter } from '@angular/core';
 import { AlertController, LoadingController } from '@ionic/angular';
-import { Observable, from, interval, concat, forkJoin, of } from 'rxjs';
-import { catchError, map, switchMap, tap } from 'rxjs/operators';
+import {
+  EMPTY,
+  Observable,
+  defer,
+  from,
+  interval,
+  concat,
+  forkJoin,
+  of,
+} from 'rxjs';
+import {
+  catchError,
+  concatMap,
+  finalize,
+  map,
+  switchMap,
+  tap,
+  toArray,
+} from 'rxjs/operators';
 import { ConnectionService } from './connection';
 import { UtilsService } from './utils';
 import { ContentRecordsSynchronizer } from './offline_data_synchronization/content_records_synchronizer';
@@ -10,10 +27,13 @@ import { DailyFrequenciesSynchronizer } from './offline_data_synchronization/dai
 import { OfflineDataPersisterService } from './offline_data_persistence/offline_data_persister';
 import { MessagesService } from './messages';
 import { StorageService } from './storage.service';
+import { SYNC_FAILED_MESSAGE, syncErrorMessage } from './sync_error';
+import { User } from '../data/user.interface';
 
 @Injectable()
 export class SyncProvider {
   private isSyncingStatus = false;
+  private syncInProgress = false;
   private loadingSync!: HTMLIonLoadingElement;
   public tooltipEvent: EventEmitter<any> = new EventEmitter();
 
@@ -64,10 +84,7 @@ export class SyncProvider {
   async handleError(errorMessage?: string) {
     this.isSyncingStatus = false;
     await this.hideLoading();
-    await this.messages.showError(
-      errorMessage || 'Não foi possível concluir a sincronização.',
-      'Erro',
-    );
+    await this.messages.showError(errorMessage || SYNC_FAILED_MESSAGE, 'Erro');
   }
 
   isSyncing() {
@@ -279,93 +296,44 @@ export class SyncProvider {
     });
   }
 
-  execute() {
+  // Uma sincronização por vez: o toque feito enquanto outra roda é ignorado.
+  execute(): Observable<any> {
+    return defer(() => {
+      if (this.syncInProgress) {
+        return EMPTY;
+      }
+
+      if (!this.connectionService.isOnline) {
+        this.messages.showToast(
+          'Sem conexão! Verifique sua conexão com a internet e tente novamente.',
+        );
+        return EMPTY;
+      }
+
+      this.syncInProgress = true;
+
+      return this.runSync();
+    });
+  }
+
+  private runSync(): Observable<any> {
     return from(this.startSyncProcess()).pipe(
-      switchMap(() => forkJoin({ user: this.storage.get('user') })),
+      switchMap(() => from(this.storage.get('user'))),
 
-      // Passo 1
-      // Mapear os dados ainda não sincronizados
-      switchMap((payload) =>
-        forkJoin({
-          dailyFrequenciesToSync: from(
-            this.storage.get('dailyFrequenciesToSync') || [],
-          ),
-          dailyFrequencyStudentsToSync: from(
-            this.storage.get('dailyFrequencyStudentsToSync') || [],
-          ),
-          contentRecordsToSync: from(
-            this.storage.get('contentRecordsToSync') || [],
-          ),
-        }).pipe(map((result) => ({ ...payload, ...result }))),
-      ),
+      // Envia o que foi lançado no aparelho. Se algum envio falhar, a
+      // sincronização para aqui: baixar os dados do servidor cobriria o
+      // lançamento que ainda não chegou lá.
+      concatMap((user) => this.uploadPending(user).pipe(map(() => user))),
 
-      // Passo 2
-      // Fazer a sincronização dos dados
-      switchMap((payload) => {
-        const {
-          user,
-          dailyFrequenciesToSync,
-          dailyFrequencyStudentsToSync,
-          contentRecordsToSync,
-        } = payload;
+      // Baixa os dados do servidor
+      concatMap((user) => this.offlineDataPersister.persist(user)),
 
-        const dailyFrequenciesObservable = dailyFrequenciesToSync?.length
-          ? this.dailyFrequenciesSynchronizer.sync(dailyFrequenciesToSync)
-          : of(null);
-
-        const dailyFrequencyStudentsObservable =
-          dailyFrequencyStudentsToSync?.length
-            ? this.dailyFrequencyStudentsSynchronizer.sync(
-                dailyFrequencyStudentsToSync,
-              )
-            : of(null);
-
-        const contentRecordsObservable = contentRecordsToSync?.length
-          ? this.contentRecordsSynchronizer.sync(
-              contentRecordsToSync,
-              user?.['teacher_id'],
-            )
-          : of(null);
-
-        return concat(
-          dailyFrequenciesObservable,
-          dailyFrequencyStudentsObservable,
-          contentRecordsObservable,
-        ).pipe(map((result) => ({ ...payload, ...result })));
-      }),
-
-      // Passo 3
-      // Remover do storage o que já foi sincronizado
-      switchMap((payload) =>
-        forkJoin({
-          dailyFrequencyStudentsToRemove: this.storage.remove(
-            'dailyFrequencyStudentsToSync',
-          ),
-          dailyFrequenciesToRemove: this.storage.remove(
-            'dailyFrequenciesToSync',
-          ),
-          contentRecordsToRemove: this.storage.remove(
-            'contentRecordsToSync',
-          ),
-        }).pipe(map((result) => ({ ...payload, ...result }))),
-      ),
-
-      // Passo 4
-      // Sincronizar os dados
-      switchMap((payload) =>
-        this.offlineDataPersister
-          .persist(payload.user)
-          .pipe(map((result) => ({ ...payload, ...result }))),
-      ),
-
-      // Passo 5
-      // Encerrar o loading e definir a data da última sincronização
+      // Encerra o loading e define a data da última sincronização
       tap(() => {
         this.completeSync().then(() => {});
         this.setSyncDate();
       }),
 
-      // Passo 6
       // Valida se há ano letivo em aberto sem ser o ano atual
       tap(({ schoolCalendars }) => {
         const year = new Date().getFullYear();
@@ -390,10 +358,41 @@ export class SyncProvider {
         );
       }),
 
-      catchError((err) => {
-        this.handleError(err.message).then(() => {});
-        throw err;
+      catchError((error) => {
+        console.error(error);
+        this.handleError(syncErrorMessage(error)).then(() => {});
+        return EMPTY;
       }),
+
+      finalize(() => (this.syncInProgress = false)),
+    );
+  }
+
+  private uploadPending(user: User): Observable<void> {
+    return forkJoin({
+      dailyFrequenciesToSync: from(this.storage.get('dailyFrequenciesToSync')),
+      dailyFrequencyStudentsToSync: from(
+        this.storage.get('dailyFrequencyStudentsToSync'),
+      ),
+      contentRecordsToSync: from(this.storage.get('contentRecordsToSync')),
+    }).pipe(
+      // O diário precisa existir no servidor antes das faltas dos alunos.
+      concatMap((queues) =>
+        concat(
+          this.dailyFrequenciesSynchronizer.sync(
+            queues.dailyFrequenciesToSync || [],
+          ),
+          this.dailyFrequencyStudentsSynchronizer.sync(
+            queues.dailyFrequencyStudentsToSync || [],
+          ),
+          this.contentRecordsSynchronizer.sync(
+            queues.contentRecordsToSync || [],
+            user?.teacher_id,
+          ),
+        ),
+      ),
+      toArray(),
+      map(() => undefined),
     );
   }
 }

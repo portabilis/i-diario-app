@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, OnInit } from '@angular/core';
 import { MessagesService } from '../services/messages';
 import { SyncProvider } from '../services/sync';
 import { UtilsService } from '../services/utils';
@@ -12,7 +12,7 @@ import { ActivatedRoute, Router } from '@angular/router';
   styleUrls: ['tab2.page.scss'],
   standalone: false,
 })
-export class Tab2Page {
+export class Tab2Page implements OnInit {
   contentDays: any[] = [];
   unities: any[] = [];
   lessonPlans: any[] = [];

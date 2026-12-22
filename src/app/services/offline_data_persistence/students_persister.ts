@@ -1,34 +1,13 @@
 import { Injectable } from '@angular/core';
-import { Observable, forkJoin, from } from 'rxjs';
-import { catchError, concatMap } from 'rxjs/operators';
+import { Observable } from 'rxjs';
 import { StudentsService } from '../students';
-import { StorageService } from '../storage.service';
+import { User } from '../../data/user.interface';
 
 @Injectable()
 export class StudentsPersisterService {
-  constructor(
-    private storage: StorageService,
-    private students: StudentsService,
-  ) {}
+  constructor(private students: StudentsService) {}
 
-  persist(user: any, disciplines: any[]): Observable<any> {
-    const studentsObservables = disciplines.flatMap(
-      (disciplineList): Observable<any>[] =>
-        disciplineList.data.map((discipline: { id: number }) =>
-          this.students.getStudents(
-            disciplineList.classroomId,
-            discipline.id,
-            user.teacher_id,
-          ),
-        ),
-    );
-
-    return forkJoin(studentsObservables).pipe(
-      concatMap((results) => from(this.storage.set('students', results))),
-      catchError((error) => {
-        console.error(error);
-        return [];
-      }),
-    );
+  fetch(user: User, classroomIds: number[]): Observable<any[]> {
+    return this.students.getStudentsByClassrooms(classroomIds, user.teacher_id);
   }
 }

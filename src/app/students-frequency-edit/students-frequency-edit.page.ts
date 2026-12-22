@@ -1,5 +1,6 @@
 import { Component, OnInit } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
+import { finalize } from 'rxjs/operators';
 import { AuthService } from '../services/auth';
 import { ConnectionService } from '../services/connection';
 import { DailyFrequencyStudentService } from '../services/daily_frequency_student';
@@ -89,20 +90,20 @@ export class StudentsFrequencyEditPage implements OnInit {
             const loadingCountLocal = this.loadingCount;
             this.isSavingFrequencies = true;
 
+            // A marcação que não foi enviada continua na fila e vai na
+            // próxima sincronização.
             this.dailyFrequencyStudentsSynchronizer
               .sync(dailyFrequencyStudentsToSync)
-              .subscribe({
-                next: () => {
-                  // Sucesso na sincronização
-                },
-                error: (sync) => {
-                  console.error('Erro ao atualizar frequência:', sync);
-                },
-                complete: () => {
-                  // Finalização da sincronização
+              .pipe(
+                finalize(() => {
                   if (this.loadingCount === loadingCountLocal) {
                     this.isSavingFrequencies = false;
                   }
+                }),
+              )
+              .subscribe({
+                error: (error) => {
+                  console.error('Erro ao atualizar frequência:', error);
                 },
               });
           }

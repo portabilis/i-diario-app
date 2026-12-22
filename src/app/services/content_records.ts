@@ -113,7 +113,10 @@ export class ContentRecordsService {
       this.authService.currentUser().subscribe((user) => {
         this.contentRecordsSynchronizer
           .sync(records, user['teacher_id'])
-          .subscribe();
+          .subscribe({
+            error: (error) =>
+              console.error('Erro ao enviar o registro de conteúdo:', error),
+          });
       });
     }
   }
