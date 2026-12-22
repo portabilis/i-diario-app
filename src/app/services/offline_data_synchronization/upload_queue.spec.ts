@@ -1,5 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Observable, of, throwError } from 'rxjs';
+import { Storage } from '@ionic/storage-angular';
 import { StorageService } from '../storage.service';
 import { uploadQueue } from './upload_queue';
 
@@ -35,7 +36,7 @@ describe('uploadQueue', () => {
   ): Promise<any> =>
     new Promise((resolve) =>
       uploadQueue(
-        storage as unknown as StorageService,
+        new StorageService(storage as unknown as Storage),
         queueKey,
         items,
         send,

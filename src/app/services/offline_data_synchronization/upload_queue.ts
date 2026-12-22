@@ -94,17 +94,26 @@ function latestVersions<T>(items: T[], keyOf?: (item: T) => string): T[] {
 
 // Tira cada item respondido e, com keyOf, as versões anteriores a ele do mesmo
 // lançamento; versões posteriores ficam.
-async function removeFromQueue<T>(
+function removeFromQueue<T>(
   storage: StorageService,
   queueKey: string,
   answeredItems: T[],
   keyOf?: (item: T) => string,
 ): Promise<void> {
   if (answeredItems.length === 0) {
-    return;
+    return Promise.resolve();
   }
 
-  const queue: T[] = (await storage.get(queueKey)) || [];
+  return storage.update(queueKey, (queue) =>
+    withoutAnswered<T>(queue || [], answeredItems, keyOf),
+  );
+}
+
+function withoutAnswered<T>(
+  queue: T[],
+  answeredItems: T[],
+  keyOf?: (item: T) => string,
+): T[] {
   const removed = new Set<number>();
 
   answeredItems.forEach((answered) => {
@@ -127,8 +136,5 @@ async function removeFromQueue<T>(
     });
   });
 
-  await storage.set(
-    queueKey,
-    queue.filter((_, index) => !removed.has(index)),
-  );
+  return queue.filter((_, index) => !removed.has(index));
 }
